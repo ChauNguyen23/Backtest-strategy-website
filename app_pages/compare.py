@@ -9,26 +9,24 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from backtest import compute_metrics, run_backtest
-from strategies import DEFAULT_PARAMS, STRATEGIES
+from strategies import default_params, strategy_registry
 
 # Path of the backtest page as registered in st.navigation (change if yours differs)
-BACKTEST_PAGE = "app_pages/strat_display.py"
+backtest_page_path = "app_pages/strat_display.py"
 
-BASE_COLOR = "#1ABC9C"
-BENCH_COLOR = "#6C7BF2"
+base_color = "#1ABC9C"
+benchmark_color = "#6C7BF2"
 
 st.title("Strategy Comparison")
 st.caption("Compare your backtested strategy with other strategies on the same "
            "data, capital and risk settings.")
 
-# ---------------------------------------------------------------
 # 1. Get the saved backtest (or ask the user to run one first)
-# ---------------------------------------------------------------
 bt = st.session_state.get("backtest")
 if bt is None:
     st.info("Run a backtest first. The comparison uses the ticker, dates, strategy "
             "and risk settings from the Backtest page.", icon="ℹ️")
-    st.page_link(BACKTEST_PAGE, label="Go to Backtest page", icon="📈")
+    st.page_link(backtest_page_path, label="Go to Backtest page", icon="📈")
     st.stop()
 
 base = bt["strat"]
@@ -48,10 +46,8 @@ with st.container(border=True):
     )
     st.caption("To change these settings, go back to the Backtest page and run again.")
 
-# ---------------------------------------------------------------
 # 2. Choose what to compare with
-# ---------------------------------------------------------------
-others = [s for s in STRATEGIES if s != base]
+others = [s for s in strategy_registry if s != base]
 
 with st.sidebar:
     st.header("Compare with")
@@ -73,11 +69,9 @@ if not chosen:
     st.stop()
 
 
-# ---------------------------------------------------------------
 # 3. Run every strategy on the same data and settings
-# ---------------------------------------------------------------
 def run_one(name, params):
-    _, signal_fn, min_bars_fn = STRATEGIES[name]
+    params_ui, signal_fn, min_bars_fn = strategy_registry[name]
     if len(data) < min_bars_fn(params):
         return None, None, f"needs at least {min_bars_fn(params)} bars"
     result = signal_fn(data, **params)
@@ -86,7 +80,7 @@ def run_one(name, params):
     return eq, compute_metrics(eq, trades, bt["capital"]), None
 
 
-runs = [(base_label, base, bt["params"])] + [(n, n, DEFAULT_PARAMS[n]) for n in chosen]
+runs = [(base_label, base, bt["params"])] + [(n, n, default_params[n]) for n in chosen]
 
 rows, curves, skipped = [], {}, []
 progress = st.progress(0.0, text="Running backtests...")
@@ -125,9 +119,7 @@ table = table.sort_values(rank_by, ascending=False).reset_index(drop=True)
 table.insert(0, "Rank", range(1, len(table) + 1))
 benchmark = compute_metrics(curves[base_label], pd.DataFrame(), bt["capital"])["benchmark"]
 
-# ---------------------------------------------------------------
 # 4. Highlights
-# ---------------------------------------------------------------
 base_rank = int(table.loc[table["Strategy"] == base_label, "Rank"].iloc[0])
 best = table.iloc[0]
 best_return = table.loc[table["Total Return (%)"].idxmax()]
@@ -143,9 +135,9 @@ row2[0].metric("Highest Return", best_return["Strategy"].replace(" (yours)", "")
                f"{best_return['Total Return (%)']:.2f}%", border=True)
 row2[1].metric("Smallest Drawdown", safest["Strategy"].replace(" (yours)", ""),
                f"{safest['Max Drawdown (%)']:.2f}%", delta_color="off", border=True)
-# ---------------------------------------------------------------
+st.caption(f"Buy & Hold return over the same period: {benchmark:.2f}%")
+
 # 5. Table + charts
-# ---------------------------------------------------------------
 tab1, tab2, tab3 = st.tabs(["Comparison Table", "Equity Curves", "Risk vs. Return"])
 
 with tab1:
@@ -172,12 +164,12 @@ with tab2:
         fig.add_trace(go.Scatter(
             x=eq.index, y=eq["Strategy"], name=label, mode="lines",
             line=dict(width=3 if is_base else 1.3,
-                      color=BASE_COLOR if is_base else None),
+                      color=base_color if is_base else None),
             opacity=1 if is_base else 0.75))
     fig.add_trace(go.Scatter(x=curves[base_label].index,
                              y=curves[base_label]["Buy & Hold"],
                              name="Buy & Hold", mode="lines",
-                             line=dict(color=BENCH_COLOR, width=1.5, dash="dot")))
+                             line=dict(color=benchmark_color, width=1.5, dash="dot")))
     fig.update_layout(height=550, yaxis_title="Equity ($)", hovermode="x unified",
                       margin=dict(l=60, r=20, t=40, b=20),
                       legend=dict(orientation="h", y=-0.15))
@@ -186,19 +178,19 @@ with tab2:
 with tab3:
     st.caption("Top-right is best: higher return with a smaller drawdown.")
     fig = go.Figure()
-    for _, row in table.iterrows():
+    for row_index, row in table.iterrows():
         is_base = row["Strategy"] == base_label
         fig.add_trace(go.Scatter(
             x=[row["Max Drawdown (%)"]], y=[row["Total Return (%)"]],
             mode="markers+text", name=row["Strategy"],
             text=[row["Strategy"].replace(" (yours)", " ★")], textposition="top center",
             marker=dict(size=16 if is_base else 11,
-                        color=BASE_COLOR if is_base else "#90A4AE",
+                        color=base_color if is_base else "#90A4AE",
                         line=dict(width=1, color="white")),
             hovertemplate=(f"<b>{row['Strategy']}</b><br>Return: %{{y:.2f}}%<br>"
                            f"Max drawdown: %{{x:.2f}}%<br>"
                            f"Sharpe: {row['Sharpe Ratio']:.2f}<extra></extra>")))
-    fig.add_hline(y=benchmark, line_dash="dot", line_color=BENCH_COLOR,
+    fig.add_hline(y=benchmark, line_dash="dot", line_color=benchmark_color,
                   annotation_text="Buy & Hold return", annotation_position="bottom right")
     fig.update_layout(height=550, showlegend=False,
                       xaxis_title="Max Drawdown (%)", yaxis_title="Total Return (%)",

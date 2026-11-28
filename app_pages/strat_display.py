@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from backtest import compute_metrics, run_backtest
-from strategies import STRATEGIES
+from strategies import strategy_registry
 
 st.title("Web-Based Trading Strategy Backtester")
 st.caption("Position sizing by % account risk | ATR-based stop loss | "
@@ -17,12 +17,12 @@ st.caption("Position sizing by % account risk | ATR-based stop loss | "
 tickers = ["SPY", "QQQ", "BTC-USD", "AAPL", "NVDA"]
 
 # Max days back from today that Yahoo keeps for each interval (None = full history)
-MAX_DAYS = {
+max_days_by_interval = {
     "1m": 7, "2m": 59, "5m": 59, "15m": 59, "30m": 59, "60m": 729, "90m": 59,
     "1h": 729, "1d": None, "5d": None, "1wk": None, "1mo": None, "3mo": None,
 }
-invl = list(MAX_DAYS.keys())
-strategies = list(STRATEGIES.keys())
+invl = list(max_days_by_interval.keys())
+strategies = list(strategy_registry.keys())
 
 today = date.today()
 
@@ -51,7 +51,7 @@ with st.sidebar:
     # Input boxes for the chosen strategy appear right under the selectbox
     params = {}
     if strat:
-        params_ui, signal_fn, min_bars_fn = STRATEGIES[strat]
+        params_ui, signal_fn, min_bars_fn = strategy_registry[strat]
         params = params_ui()
 
     st.divider()
@@ -70,9 +70,7 @@ with st.sidebar:
                                   max_value=100, value=14)
 
 
-# ---------------------------------------------------------------
 # Input checks (before downloading anything)
-# ---------------------------------------------------------------
 errors = []
 if not tick:
     errors.append("Please select or enter a stock.")
@@ -82,8 +80,8 @@ if not strat:
     errors.append("Please select a strategy.")
 if start_date >= end_date:
     errors.append("Start date must be before end date.")
-if data_interval and MAX_DAYS[data_interval] is not None:
-    limit = MAX_DAYS[data_interval]
+if data_interval and max_days_by_interval[data_interval] is not None:
+    limit = max_days_by_interval[data_interval]
     earliest = today - timedelta(days=limit)
     if start_date < earliest:
         errors.append(f"Interval {data_interval} only has data for the last {limit} days. "
@@ -101,9 +99,7 @@ if errors:
 tick = tick.strip().upper()
 
 
-# ---------------------------------------------------------------
 # Download data
-# ---------------------------------------------------------------
 @st.cache_data(ttl="5h")
 def load_data(t, s, e, i):
     df = yf.Ticker(t).history(start=s, end=e, interval=i, auto_adjust=True)
@@ -114,7 +110,7 @@ def load_data(t, s, e, i):
     return df.dropna(subset=["Open", "High", "Low", "Close"])
 
 
-# yfinance does not include the end date -> add one day
+# yfinance does not include the end date: add one day
 data = load_data(tick, start_date, end_date + timedelta(days=1), data_interval)
 
 if data.empty:
@@ -131,9 +127,7 @@ st.caption(f"✅ Downloaded {len(data):,} bars of {tick} "
            f"({data.index[0]:%Y-%m-%d} → {data.index[-1]:%Y-%m-%d}).")
 
 
-# ---------------------------------------------------------------
-# Run the strategy -> `result` has the indicator columns + "position" (1/0)
-# ---------------------------------------------------------------
+# Run the strategy: `result` has the indicator columns + "position" (1/0)
 try:
     result = signal_fn(data, **params)
 except Exception as err:
@@ -141,9 +135,7 @@ except Exception as err:
     st.stop()
 
 
-# ---------------------------------------------------------------
 # Backtest + statistics
-# ---------------------------------------------------------------
 equity, trades = run_backtest(result, capital, risk_pct, atr_mult, atr_len)
 m = compute_metrics(equity, trades, capital)
 
@@ -156,9 +148,9 @@ st.session_state["backtest"] = {
     "data": data,
 }
 
-STRATEGY_COLOR = "#1ABC9C"
-BENCH_COLOR = "#6C7BF2"
-DD_COLOR = "#E74C3C"
+strategy_color = "#1ABC9C"
+benchmark_color = "#6C7BF2"
+drawdown_color = "#E74C3C"
 
 row1 = st.columns(3, gap="medium")
 row1[0].metric("Final Equity", f"${m['final_equity']:,.2f}",
@@ -177,20 +169,18 @@ if m["n_trades"] == 0:
                "Try a longer date range or different parameters.")
 
 
-# ---------------------------------------------------------------
 # Charts
-# ---------------------------------------------------------------
 # Indicator columns drawn on top of the price vs. in a panel below it
-OVERLAYS = ["SMA_fast", "SMA_slow", "SMA_trend", "BB_lower", "BB_mid", "BB_upper",
+overlay_columns = ["SMA_fast", "SMA_slow", "SMA_trend", "BB_lower", "BB_mid", "BB_upper",
             "DC_lower", "DC_upper", "KC_lower", "KC_mid", "KC_upper",
             "SUPERTREND", "ATR_upper", "ATR_lower"]
-OSCILLATORS = ["RSI", "MACD", "MACD_signal", "MACD_hist", "ROC", "ZSCORE",
+oscillator_columns = ["RSI", "MACD", "MACD_signal", "MACD_hist", "ROC", "ZSCORE",
                "STOCH_k", "STOCH_d"]
 
 
 def price_chart(df, trades):
-    overlays = [col for col in OVERLAYS if col in df.columns]
-    oscillators = [col for col in OSCILLATORS if col in df.columns]
+    overlays = [col for col in overlay_columns if col in df.columns]
+    oscillators = [col for col in oscillator_columns if col in df.columns]
     rows = 2 if oscillators else 1
     fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.04,
                         row_heights=[0.72, 0.28] if rows == 2 else [1])
@@ -211,7 +201,7 @@ def price_chart(df, trades):
                         line=dict(width=1, color="white"))), row=1, col=1)
         fig.add_trace(go.Scatter(
             x=trades["Exit date"], y=trades["Exit price"], mode="markers", name="Sell",
-            marker=dict(symbol="triangle-down", size=11, color=DD_COLOR,
+            marker=dict(symbol="triangle-down", size=11, color=drawdown_color,
                         line=dict(width=1, color="white")),
             customdata=trades["Exit reason"],
             hovertemplate="Sell: %{y:.2f}<br>%{customdata}<extra></extra>"), row=1, col=1)
@@ -234,12 +224,12 @@ def equity_chart(eq):
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06,
                         row_heights=[0.7, 0.3])
     fig.add_trace(go.Scatter(x=eq.index, y=eq["Strategy"], name="Strategy ($)",
-                             line=dict(color=STRATEGY_COLOR, width=2)), row=1, col=1)
+                             line=dict(color=strategy_color, width=2)), row=1, col=1)
     fig.add_trace(go.Scatter(x=eq.index, y=eq["Buy & Hold"], name="Buy & Hold ($)",
-                             line=dict(color=BENCH_COLOR, width=1.5, dash="dot")),
+                             line=dict(color=benchmark_color, width=1.5, dash="dot")),
                   row=1, col=1)
     fig.add_trace(go.Scatter(x=eq.index, y=eq["Drawdown (%)"], name="Drawdown (%)",
-                             fill="tozeroy", line=dict(color=DD_COLOR, width=1),
+                             fill="tozeroy", line=dict(color=drawdown_color, width=1),
                              fillcolor="rgba(231, 76, 60, 0.45)"), row=2, col=1)
     fig.update_yaxes(title_text="Equity ($)", row=1, col=1)
     fig.update_yaxes(title_text="Drawdown (%)", row=2, col=1)
