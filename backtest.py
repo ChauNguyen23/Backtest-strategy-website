@@ -1,31 +1,25 @@
 """
-backtest.py
------------
 Turns a strategy's "position" column (1 = want to be long, 0 = flat) into
 actual trades, an equity curve and performance statistics.
 
-Rules
+Rules:
 - A signal from bar t's close is executed at bar t+1's OPEN (no lookahead).
 - Position size: risk Z% of current equity per trade, where the risk is the
-  distance from entry to the stop loss (X x ATR). Capped at available cash
-  (no leverage).
+distance from entry to the stop loss (X x ATR). Capped at available cash
+(no leverage).
 - Stop loss: if a bar's Low touches the stop, exit at the stop price
-  (or at the Open if the bar gaps below the stop).
+(or at the Open if the bar gaps below the stop).
 - After a stop-out, wait for the signal to turn off and on again before
-  re-entering (otherwise "always-on" signals would re-enter immediately).
+re-entering (otherwise "always-on" signals would re-enter immediately).
 """
 
 import numpy as np
 import pandas as pd
 
-try:
-    import pandas_ta as ta
-except ImportError:
-    import pandas_ta_classic as ta
+import pandas_ta as ta
 
 
-def run_backtest(df: pd.DataFrame, capital: float, risk_pct: float,
-                 atr_mult: float, atr_len: int = 14):
+def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     """Returns (equity DataFrame, trades DataFrame)."""
     df = df.copy()
     atr = ta.atr(df["High"], df["Low"], df["Close"], length=atr_len)
@@ -56,7 +50,7 @@ def run_backtest(df: pd.DataFrame, capital: float, risk_pct: float,
         shares = 0.0
 
     for i in range(1, len(df)):
-        want_long = sig[i - 1] == 1          # yesterday's signal, today's open
+        want_long = sig[i - 1] == 1  # yesterday's signal, today's open
 
         if not want_long:
             stopped_out = False
@@ -68,7 +62,7 @@ def run_backtest(df: pd.DataFrame, capital: float, risk_pct: float,
             stop_dist = atr_mult * atr_v[i - 1]
             equity_now = cash
             size = (equity_now * risk_pct / 100) / stop_dist
-            size = min(size, cash / o[i])                # no leverage
+            size = min(size, cash / o[i])  # no leverage
             if size > 0:
                 shares, entry_px, entry_date = size, o[i], dates[i]
                 cash -= shares * entry_px
@@ -93,10 +87,10 @@ def run_backtest(df: pd.DataFrame, capital: float, risk_pct: float,
     return eq, pd.DataFrame(trades)
 
 
-def compute_metrics(eq: pd.DataFrame, trades: pd.DataFrame, capital: float) -> dict:
+def compute_metrics(eq, trades, capital):
     final = eq["Strategy"].iloc[-1]
 
-    # bars per year estimated from the data itself -> works for any interval
+    # bars per year estimated from the data itself: works for any interval
     years = max((eq.index[-1] - eq.index[0]).days / 365.25, 1e-9)
     bars_per_year = len(eq) / years
     rets = eq["Strategy"].pct_change().dropna()

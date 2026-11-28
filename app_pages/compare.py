@@ -1,5 +1,6 @@
 """
-compare.py - Compare the strategy from the Backtest page with other strategies.
+Compare the strategy from the Backtest page with other strategies.
+
 Uses the settings and data saved by the Backtest page in st.session_state,
 so the user doesn't have to choose the inputs again.
 """
@@ -14,8 +15,8 @@ from strategies import default_params, strategy_registry
 # Path of the backtest page as registered in st.navigation (change if yours differs)
 backtest_page_path = "app_pages/strat_display.py"
 
-base_color = "#1ABC9C"
-benchmark_color = "#6C7BF2"
+base_color = "#3F4049" 
+benchmark_color = "#3F488F"
 
 st.title("Strategy Comparison")
 st.caption("Compare your backtested strategy with other strategies on the same "
@@ -71,9 +72,7 @@ if not chosen:
 
 # 3. Run every strategy on the same data and settings
 def run_one(name, params):
-    params_ui, signal_fn, min_bars_fn = strategy_registry[name]
-    if len(data) < min_bars_fn(params):
-        return None, None, f"needs at least {min_bars_fn(params)} bars"
+    params_ui, signal_fn = strategy_registry[name]
     result = signal_fn(data, **params)
     eq, trades = run_backtest(result, bt["capital"], bt["risk_pct"],
                               bt["atr_mult"], bt["atr_len"])

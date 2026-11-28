@@ -1,5 +1,10 @@
-from datetime import date, timedelta
+"""
+Main page displaying the data of the stock chosen by the user.
 
+Choose the interval and strategy, then display all the benchmarks.
+"""
+
+from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 import yfinance as yf
@@ -21,9 +26,6 @@ max_days_by_interval = {
     "1m": 7, "2m": 59, "5m": 59, "15m": 59, "30m": 59, "60m": 729, "90m": 59,
     "1h": 729, "1d": None, "5d": None, "1wk": None, "1mo": None, "3mo": None,
 }
-invl = list(max_days_by_interval.keys())
-strategies = list(strategy_registry.keys())
-
 today = date.today()
 
 with st.sidebar:
@@ -37,21 +39,21 @@ with st.sidebar:
     start_date = l.date_input("Start date", value=today - timedelta(days=15 * 365),
                               max_value=today)
     end_date = r.date_input("End date", value=today, max_value=today)
-    data_interval = st.selectbox(label="Interval", options=invl,
+    data_interval = st.selectbox(label="Interval", options=list(max_days_by_interval),
                                  index=None,
                                  placeholder="Select an interval")
 
     st.divider()
 
     st.header("Strategy")
-    strat = st.selectbox(label="Choose your strategy", options=strategies,
+    strat = st.selectbox(label="Choose your strategy", options=list(strategy_registry),
                          index=None,
                          placeholder="Select a strategy")
 
-    # Input boxes for the chosen strategy appear right under the selectbox
+    # Input boxes for the chosen strategy
     params = {}
     if strat:
-        params_ui, signal_fn, min_bars_fn = strategy_registry[strat]
+        params_ui, signal_fn = strategy_registry[strat]
         params = params_ui()
 
     st.divider()
@@ -63,14 +65,14 @@ with st.sidebar:
                                max_value=100.0, value=1.0, step=0.5,
                                help="How much of your account you are willing to lose "
                                     "if a trade hits its stop loss.")
-    rl, rr_col = st.columns(2)
-    atr_mult = rl.number_input("Stop loss = X × ATR", min_value=0.5,
+    l2, r2 = st.columns(2)
+    atr_mult = l2.number_input("Stop loss = X × ATR", min_value=0.5,
                                max_value=10.0, value=2.0, step=0.5)
-    atr_len = rr_col.number_input("ATR period (stop)", min_value=2,
-                                  max_value=100, value=14)
+    atr_len = r2.number_input("ATR period (stop)", min_value=2,
+                              max_value=100, value=14)
 
 
-# Input checks (before downloading anything)
+# Input checks (before downloading)
 errors = []
 if not tick:
     errors.append("Please select or enter a stock.")
@@ -117,21 +119,16 @@ if data.empty:
     st.error(f"No data found for {tick}. Check the ticker or the date range.", icon="🚨")
     st.stop()
 
-min_bars = min_bars_fn(params)
-if len(data) < min_bars:
-    st.error(f"{strat} needs at least {min_bars} bars of data, but only {len(data)} "
-             "were downloaded. Choose a longer date range.", icon="🚨")
-    st.stop()
-
 st.caption(f"✅ Downloaded {len(data):,} bars of {tick} "
            f"({data.index[0]:%Y-%m-%d} → {data.index[-1]:%Y-%m-%d}).")
 
 
-# Run the strategy: `result` has the indicator columns + "position" (1/0)
+# Run the strategy: result has the indicator columns + "position" (1/0)
 try:
     result = signal_fn(data, **params)
 except Exception as err:
-    st.error(f"Could not calculate {strat}: {err}", icon="🚨")
+    st.error(f"Could not calculate {strat}: {err} "
+             "If there is not enough data, choose a longer date range.", icon="🚨")
     st.stop()
 
 
@@ -170,28 +167,31 @@ if m["n_trades"] == 0:
 
 
 # Charts
-# Indicator columns drawn on top of the price vs. in a panel below it
+# Indicator columns 
 overlay_columns = ["SMA_fast", "SMA_slow", "SMA_trend", "BB_lower", "BB_mid", "BB_upper",
-            "DC_lower", "DC_upper", "KC_lower", "KC_mid", "KC_upper",
-            "SUPERTREND", "ATR_upper", "ATR_lower"]
+                   "DC_lower", "DC_upper", "KC_lower", "KC_mid", "KC_upper",
+                   "SUPERTREND", "ATR_upper", "ATR_lower"]
 oscillator_columns = ["RSI", "MACD", "MACD_signal", "MACD_hist", "ROC", "ZSCORE",
-               "STOCH_k", "STOCH_d"]
+                      "STOCH_k", "STOCH_d"]
 
 
-def price_chart(df, trades):
-    overlays = [col for col in overlay_columns if col in df.columns]
-    oscillators = [col for col in oscillator_columns if col in df.columns]
+tab1, tab2, tab3, tab4 = st.tabs(["Candlestick Chart & Entry/Exit Points",
+                                  "Equity Curve", "Trade Log", "Backtest Data"])
+
+with tab1:
+    overlays = [col for col in overlay_columns if col in result.columns]
+    oscillators = [col for col in oscillator_columns if col in result.columns]
     rows = 2 if oscillators else 1
     fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.04,
                         row_heights=[0.72, 0.28] if rows == 2 else [1])
 
-    fig.add_trace(go.Candlestick(x=df.index, open=df["Open"], high=df["High"],
-                                 low=df["Low"], close=df["Close"], name="Price",
+    fig.add_trace(go.Candlestick(x=result.index, open=result["Open"], high=result["High"],
+                                 low=result["Low"], close=result["Close"], name="Price",
                                  increasing_line_color="#26A69A",
                                  decreasing_line_color="#EF5350"), row=1, col=1)
 
     for col in overlays:
-        fig.add_trace(go.Scatter(x=df.index, y=df[col], name=col, mode="lines",
+        fig.add_trace(go.Scatter(x=result.index, y=result[col], name=col, mode="lines",
                                  line=dict(width=1.2)), row=1, col=1)
 
     if not trades.empty:
@@ -208,44 +208,33 @@ def price_chart(df, trades):
 
     for col in oscillators:
         if col == "MACD_hist":
-            fig.add_trace(go.Bar(x=df.index, y=df[col], name=col,
+            fig.add_trace(go.Bar(x=result.index, y=result[col], name=col,
                                  marker_color="#B0BEC5"), row=2, col=1)
         else:
-            fig.add_trace(go.Scatter(x=df.index, y=df[col], name=col, mode="lines",
+            fig.add_trace(go.Scatter(x=result.index, y=result[col], name=col, mode="lines",
                                      line=dict(width=1.2)), row=2, col=1)
 
     fig.update_layout(height=650 if rows == 2 else 520, xaxis_rangeslider_visible=False,
                       margin=dict(l=60, r=20, t=40, b=20), hovermode="x unified",
                       legend=dict(orientation="h", y=1.04, x=0))
-    return fig
+    st.plotly_chart(fig, width="stretch")
 
-
-def equity_chart(eq):
+with tab2:
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06,
                         row_heights=[0.7, 0.3])
-    fig.add_trace(go.Scatter(x=eq.index, y=eq["Strategy"], name="Strategy ($)",
+    fig.add_trace(go.Scatter(x=equity.index, y=equity["Strategy"], name="Strategy ($)",
                              line=dict(color=strategy_color, width=2)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=eq.index, y=eq["Buy & Hold"], name="Buy & Hold ($)",
+    fig.add_trace(go.Scatter(x=equity.index, y=equity["Buy & Hold"], name="Buy & Hold ($)",
                              line=dict(color=benchmark_color, width=1.5, dash="dot")),
                   row=1, col=1)
-    fig.add_trace(go.Scatter(x=eq.index, y=eq["Drawdown (%)"], name="Drawdown (%)",
+    fig.add_trace(go.Scatter(x=equity.index, y=equity["Drawdown (%)"], name="Drawdown (%)",
                              fill="tozeroy", line=dict(color=drawdown_color, width=1),
                              fillcolor="rgba(231, 76, 60, 0.45)"), row=2, col=1)
     fig.update_yaxes(title_text="Equity ($)", row=1, col=1)
     fig.update_yaxes(title_text="Drawdown (%)", row=2, col=1)
     fig.update_layout(height=600, margin=dict(l=60, r=20, t=40, b=20),
                       hovermode="x unified")
-    return fig
-
-
-tab1, tab2, tab3, tab4 = st.tabs(["Candlestick Chart & Entry/Exit Points",
-                                  "Equity Curve", "Trade Log", "Backtest Data"])
-
-with tab1:
-    st.plotly_chart(price_chart(result, trades), width="stretch")
-
-with tab2:
-    st.plotly_chart(equity_chart(equity), width="stretch")
+    st.plotly_chart(fig, width="stretch")
 
 with tab3:
     if trades.empty:

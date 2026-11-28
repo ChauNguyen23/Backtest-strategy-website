@@ -1,13 +1,12 @@
 """
-strategies.py
 All 12 group strategies, built on pandas-ta.
 
 Each strategy has two parts:
-  1. params_xxx(): draws its input boxes in the sidebar and returns a dict
-  2. signal_xxx(df, **params): returns df with indicator columns + "position"
+1. params_xxx(): draws its input boxes in the sidebar and returns a dict
+2. signal_xxx(df, **params): returns df with indicator columns + "position"
 
-"position" convention (long-only):
-    1 = holding the asset, 0 = in cash
+"position" convention (long-only): 1 = holding the asset, 0 = in cash
+
 The position is based on the bar's CLOSE, so the backtest engine must shift it
 by one bar before computing returns (trade on the next bar: no lookahead).
 """
@@ -91,8 +90,8 @@ def signal_bollinger(df, length, std):
     df["BB_lower"] = get_column(bb, "BBL")
     df["BB_mid"] = get_column(bb, "BBM")
     df["BB_upper"] = get_column(bb, "BBU")
-    entry_signal = df["Close"] < df["BB_lower"]          # oversold: buy
-    exit_signal = df["Close"] >= df["BB_mid"]           # back to the mean: sell
+    entry_signal = df["Close"] < df["BB_lower"]  # oversold: buy
+    exit_signal = df["Close"] >= df["BB_mid"]  # back to the mean: sell
     df["position"] = hold_position(entry_signal, exit_signal)
     return df
 
@@ -111,8 +110,8 @@ def signal_atr_breakout(df, length, k):
     prev_close, prev_atr = df["Close"].shift(1), df["ATR"].shift(1)
     df["ATR_upper"] = prev_close + k * prev_atr
     df["ATR_lower"] = prev_close - k * prev_atr
-    entry_signal = df["Close"] > df["ATR_upper"]         # unusually strong up-move
-    exit_signal = df["Close"] < df["ATR_lower"]         # unusually strong down-move
+    entry_signal = df["Close"] > df["ATR_upper"]  # unusually strong up-move
+    exit_signal = df["Close"] < df["ATR_lower"]  # unusually strong down-move
     df["position"] = hold_position(entry_signal, exit_signal)
     return df
 
@@ -137,7 +136,6 @@ def signal_macd(df, fast, slow, signal):
 
 
 # 5. RSI Reversal – Mean reversion
-
 def params_rsi():
     length = st.number_input("RSI period", 2, 100, 14, key="rsi_len")
     l, r = st.columns(2)
@@ -154,7 +152,6 @@ def signal_rsi(df, length, low, high):
 
 
 # 6. Donchian Breakout – Trend-following
-
 def params_donchian():
     length = st.number_input("Donchian channel period", 5, 200, 20, key="dc_len")
     return {"length": length}
@@ -173,7 +170,6 @@ def signal_donchian(df, length):
 
 
 # 7. ROC Momentum – Momentum
-
 def params_roc():
     length = st.selectbox("ROC period (days)", [60, 120], key="roc_len")
     return {"length": length}
@@ -187,7 +183,6 @@ def signal_roc(df, length):
 
 
 # 8. Z-Score Reversion – Mean reversion
-
 def params_zscore():
     l, r = st.columns(2)
     length = l.number_input("Period", 5, 200, 20, key="z_len")
@@ -198,14 +193,13 @@ def params_zscore():
 def signal_zscore(df, length, threshold):
     df = df.copy()
     df["ZSCORE"] = check_result(ta.zscore(df["Close"], length=length), "Z-score")
-    entry_signal = df["ZSCORE"] < -threshold              # far below the mean
-    exit_signal = df["ZSCORE"] >= 0                       # back to the mean
+    entry_signal = df["ZSCORE"] < -threshold  # far below the mean
+    exit_signal = df["ZSCORE"] >= 0  # back to the mean
     df["position"] = hold_position(entry_signal, exit_signal)
     return df
 
 
 # 9. Keltner Breakout – Volatility
-
 def params_keltner():
     l, r = st.columns(2)
     length = l.number_input("Period", 5, 200, 20, key="kc_len")
@@ -220,13 +214,12 @@ def signal_keltner(df, length, scalar):
     df["KC_mid"] = get_column(kc, "KCB")
     df["KC_upper"] = get_column(kc, "KCU")
     entry_signal = df["Close"] > df["KC_upper"].shift(1)  # breakout above yesterday's band
-    exit_signal = df["Close"] < df["KC_mid"]              # falls back below the middle
+    exit_signal = df["Close"] < df["KC_mid"]  # falls back below the middle
     df["position"] = hold_position(entry_signal, exit_signal)
     return df
 
 
 # 10. Supertrend – Trend-following (ATR-based)
-
 def params_supertrend():
     l, r = st.columns(2)
     length = l.number_input("ATR period", 2, 100, 10, key="st_len")
@@ -239,13 +232,12 @@ def signal_supertrend(df, length, multiplier):
     s = ta.supertrend(df["High"], df["Low"], df["Close"],
                       length=length, multiplier=multiplier)
     df["SUPERTREND"] = get_column(s, "SUPERT_")
-    df["ST_direction"] = get_column(s, "SUPERTd")       # 1 = uptrend, -1 = downtrend
+    df["ST_direction"] = get_column(s, "SUPERTd")  # 1 = uptrend, -1 = downtrend
     df["position"] = (df["ST_direction"] == 1).astype(int)
     return df
 
 
 # 11. Stochastic – Mean reversion
-
 def params_stochastic():
     l, r = st.columns(2)
     k = l.number_input("%K", 2, 100, 14, key="sto_k")
@@ -268,7 +260,6 @@ def signal_stochastic(df, k, d, low, high):
 
 
 # 12. SMA200 + RSI pullback – Hybrid
-
 def params_sma_rsi():
     l, r = st.columns(2)
     sma_len = l.number_input("Trend SMA", 20, 400, 200, key="sr_sma")
@@ -284,46 +275,43 @@ def signal_sma_rsi(df, sma_len, rsi_len, buy, sell):
     df["SMA_trend"] = check_result(ta.sma(df["Close"], length=sma_len), "SMA")
     df["RSI"] = check_result(ta.rsi(df["Close"], length=rsi_len), "RSI")
     uptrend = df["Close"] > df["SMA_trend"]
-    entry_signal = uptrend & (df["RSI"] < buy)           # dip inside an uptrend
-    exit_signal = (df["RSI"] > sell) | ~uptrend         # recovered, or trend broke
+    entry_signal = uptrend & (df["RSI"] < buy)  # dip inside an uptrend
+    exit_signal = (df["RSI"] > sell) | ~uptrend  # recovered, or trend broke
     df["position"] = hold_position(entry_signal, exit_signal)
     return df
 
 
-# Registry: strategy name: (sidebar params, signal function, min bars needed)
-# min bars = longest lookback, used to check there is enough data
-
+# Registry: each strategy name maps to (sidebar params function, signal function)
 strategy_registry = {
-    "SMA Crossover":      (params_sma_cross,    signal_sma_cross,    lambda p: p["slow"]),
-    "Bollinger Reversal": (params_bollinger,    signal_bollinger,    lambda p: p["length"]),
-    "ATR Breakout":       (params_atr_breakout, signal_atr_breakout, lambda p: p["length"] + 1),
-    "MACD Crossover":     (params_macd,         signal_macd,         lambda p: p["slow"] + p["signal"]),
-    "RSI Reversal":       (params_rsi,          signal_rsi,          lambda p: p["length"] + 1),
-    "Donchian Breakout":  (params_donchian,     signal_donchian,     lambda p: p["length"] + 1),
-    "ROC Momentum":       (params_roc,          signal_roc,          lambda p: p["length"] + 1),
-    "Z-Score Reversion":  (params_zscore,       signal_zscore,       lambda p: p["length"]),
-    "Keltner Breakout":   (params_keltner,      signal_keltner,      lambda p: p["length"] + 1),
-    "Supertrend":         (params_supertrend,   signal_supertrend,   lambda p: p["length"] + 1),
-    "Stochastic":         (params_stochastic,   signal_stochastic,   lambda p: p["k"] + p["d"] + 3),
-    "SMA200 + RSI":       (params_sma_rsi,      signal_sma_rsi,      lambda p: max(p["sma_len"], p["rsi_len"] + 1)),
+    "SMA Crossover": (params_sma_cross, signal_sma_cross),
+    "Bollinger Reversal": (params_bollinger, signal_bollinger),
+    "ATR Breakout": (params_atr_breakout, signal_atr_breakout),
+    "MACD Crossover": (params_macd, signal_macd),
+    "RSI Reversal": (params_rsi, signal_rsi),
+    "Donchian Breakout": (params_donchian, signal_donchian),
+    "ROC Momentum": (params_roc, signal_roc),
+    "Z-Score Reversion": (params_zscore, signal_zscore),
+    "Keltner Breakout": (params_keltner, signal_keltner),
+    "Supertrend": (params_supertrend, signal_supertrend),
+    "Stochastic": (params_stochastic, signal_stochastic),
+    "SMA200 + RSI": (params_sma_rsi, signal_sma_rsi),
 }
 
 
 # Default parameters (same defaults as the sidebar boxes above).
 # Used by the comparison page for the strategies the user compares against.
 # If you change a default in a params_xxx() function, change it here too.
-
 default_params = {
-    "SMA Crossover":      {"fast": 50, "slow": 200},
+    "SMA Crossover": {"fast": 50, "slow": 200},
     "Bollinger Reversal": {"length": 20, "std": 2.0},
-    "ATR Breakout":       {"length": 14, "k": 1.0},
-    "MACD Crossover":     {"fast": 12, "slow": 26, "signal": 9},
-    "RSI Reversal":       {"length": 14, "low": 30, "high": 70},
-    "Donchian Breakout":  {"length": 20},
-    "ROC Momentum":       {"length": 60},
-    "Z-Score Reversion":  {"length": 20, "threshold": 2.0},
-    "Keltner Breakout":   {"length": 20, "scalar": 2.0},
-    "Supertrend":         {"length": 10, "multiplier": 3.0},
-    "Stochastic":         {"k": 14, "d": 3, "low": 20, "high": 80},
-    "SMA200 + RSI":       {"sma_len": 200, "rsi_len": 14, "buy": 30, "sell": 70},
+    "ATR Breakout": {"length": 14, "k": 1.0},
+    "MACD Crossover": {"fast": 12, "slow": 26, "signal": 9},
+    "RSI Reversal": {"length": 14, "low": 30, "high": 70},
+    "Donchian Breakout": {"length": 20},
+    "ROC Momentum": {"length": 60},
+    "Z-Score Reversion": {"length": 20, "threshold": 2.0},
+    "Keltner Breakout": {"length": 20, "scalar": 2.0},
+    "Supertrend": {"length": 10, "multiplier": 3.0},
+    "Stochastic": {"k": 14, "d": 3, "low": 20, "high": 80},
+    "SMA200 + RSI": {"sma_len": 200, "rsi_len": 14, "buy": 30, "sell": 70},
 }
