@@ -15,7 +15,6 @@ re-entering (otherwise "always-on" signals would re-enter immediately).
 
 import numpy as np
 import pandas as pd
-
 import pandas_ta as ta
 
 

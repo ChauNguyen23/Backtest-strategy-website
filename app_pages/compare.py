@@ -15,8 +15,8 @@ from strategies import default_params, strategy_registry
 # Path of the backtest page as registered in st.navigation (change if yours differs)
 backtest_page_path = "app_pages/strat_display.py"
 
-base_color = "#3F4049" 
-benchmark_color = "#3F488F"
+base_color = "#1ABC9C"
+benchmark_color = "#6C7BF2"
 
 st.title("Strategy Comparison")
 st.caption("Compare your backtested strategy with other strategies on the same "
@@ -72,11 +72,11 @@ if not chosen:
 
 # 3. Run every strategy on the same data and settings
 def run_one(name, params):
-    params_ui, signal_fn = strategy_registry[name]
+    signal_fn = strategy_registry[name][1]
     result = signal_fn(data, **params)
     eq, trades = run_backtest(result, bt["capital"], bt["risk_pct"],
                               bt["atr_mult"], bt["atr_len"])
-    return eq, compute_metrics(eq, trades, bt["capital"]), None
+    return eq, compute_metrics(eq, trades, bt["capital"])
 
 
 runs = [(base_label, base, bt["params"])] + [(n, n, default_params[n]) for n in chosen]
@@ -84,26 +84,25 @@ runs = [(base_label, base, bt["params"])] + [(n, n, default_params[n]) for n in 
 rows, curves, skipped = [], {}, []
 progress = st.progress(0.0, text="Running backtests...")
 for i, (label, name, params) in enumerate(runs):
-    try:
-        eq, m, reason = run_one(name, params)
-    except Exception as err:
-        eq, m, reason = None, None, str(err)
-    if eq is None:
-        skipped.append(f"{label}: {reason}")
-    else:
-        curves[label] = eq
-        rows.append({
-            "Strategy": label,
-            "Final Equity ($)": m["final_equity"],
-            "Total Return (%)": m["total_return"],
-            "vs. Buy & Hold (%)": m["total_return"] - m["benchmark"],
-            "Sharpe Ratio": m["sharpe"],
-            "Max Drawdown (%)": m["max_dd"],
-            "Win Rate (%)": m["win_rate"],
-            "Actual R:R": m["rr"],
-            "Trades": m["n_trades"],
-        })
     progress.progress((i + 1) / len(runs), text=f"Running backtests... {label}")
+    try:
+        eq, m = run_one(name, params)
+    except Exception as err:
+        skipped.append(f"{label}: {err}")
+        continue
+    curves[label] = eq
+    benchmark = m["benchmark"]  # same for every strategy (same data)
+    rows.append({
+        "Strategy": label,
+        "Final Equity ($)": m["final_equity"],
+        "Total Return (%)": m["total_return"],
+        "vs. Buy & Hold (%)": m["total_return"] - m["benchmark"],
+        "Sharpe Ratio": m["sharpe"],
+        "Max Drawdown (%)": m["max_dd"],
+        "Win Rate (%)": m["win_rate"],
+        "Actual R:R": m["rr"],
+        "Trades": m["n_trades"],
+    })
 progress.empty()
 
 if skipped:
@@ -116,7 +115,6 @@ table = pd.DataFrame(rows)
 # Max drawdown is negative: closer to 0 is better, so sort descending for every metric
 table = table.sort_values(rank_by, ascending=False).reset_index(drop=True)
 table.insert(0, "Rank", range(1, len(table) + 1))
-benchmark = compute_metrics(curves[base_label], pd.DataFrame(), bt["capital"])["benchmark"]
 
 # 4. Highlights
 base_rank = int(table.loc[table["Strategy"] == base_label, "Rank"].iloc[0])
@@ -177,7 +175,7 @@ with tab2:
 with tab3:
     st.caption("Top-right is best: higher return with a smaller drawdown.")
     fig = go.Figure()
-    for row_index, row in table.iterrows():
+    for row in table.to_dict("records"):
         is_base = row["Strategy"] == base_label
         fig.add_trace(go.Scatter(
             x=[row["Max Drawdown (%)"]], y=[row["Total Return (%)"]],
@@ -189,8 +187,15 @@ with tab3:
             hovertemplate=(f"<b>{row['Strategy']}</b><br>Return: %{{y:.2f}}%<br>"
                            f"Max drawdown: %{{x:.2f}}%<br>"
                            f"Sharpe: {row['Sharpe Ratio']:.2f}<extra></extra>")))
-    fig.add_hline(y=benchmark, line_dash="dot", line_color=benchmark_color,
-                  annotation_text="Buy & Hold return", annotation_position="bottom right")
+    buy_hold = curves[base_label]["Buy & Hold"]
+    buy_hold_drawdown = ((buy_hold / buy_hold.cummax() - 1) * 100).min()
+    fig.add_trace(go.Scatter(
+        x=[buy_hold_drawdown], y=[benchmark], mode="markers+text", name="Buy & Hold",
+        text=["Buy & Hold"], textposition="top center",
+        marker=dict(size=14, symbol="diamond", color=benchmark_color,
+                    line=dict(width=1, color="white")),
+        hovertemplate=("<b>Buy & Hold</b><br>Return: %{y:.2f}%<br>"
+                       "Max drawdown: %{x:.2f}%<extra></extra>")))
     fig.update_layout(height=550, showlegend=False,
                       xaxis_title="Max Drawdown (%)", yaxis_title="Total Return (%)",
                       margin=dict(l=60, r=20, t=40, b=20))
