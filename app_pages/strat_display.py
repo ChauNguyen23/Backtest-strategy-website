@@ -109,7 +109,7 @@ def load_data(t, s, e, i):
         return df
     df_clean = df[["Open", "High", "Low", "Close", "Volume"]].copy()
     df_clean.index = df_clean.index.tz_localize(None).as_unit("ns")
-    return df_clean.dropna(subset=["Open", "High", "Low", "Close"],inplace = True)
+    return df_clean.dropna(subset=["Open", "High", "Low", "Close"])
 
 
 # yfinance does not include the end date: add one day
