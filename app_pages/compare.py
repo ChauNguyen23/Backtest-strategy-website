@@ -36,15 +36,13 @@ data = bt["data"]
 
 params_text = ", ".join(f"{k}={v}" for k, v in bt["params"].items())
 with st.container(border=True):
-    st.markdown(
-        f"**Ticker:** {bt['tick']} &nbsp;|&nbsp; "
-        f"**Period:** {bt['start_date']} → {bt['end_date']} &nbsp;|&nbsp; "
-        f"**Interval:** {bt['interval']}  \n"
-        f"**Your strategy:** {base} ({params_text})  \n"
-        f"**Capital:** ${bt['capital']:,.2f} &nbsp;|&nbsp; "
-        f"**Risk per trade:** {bt['risk_pct']}% &nbsp;|&nbsp; "
-        f"**Stop loss:** {bt['atr_mult']} × ATR({bt['atr_len']})"
-    )
+    st.markdown(f"**Ticker:** {bt['tick']} &nbsp;|&nbsp; "
+                f"**Period:** {bt['start_date']} → {bt['end_date']} &nbsp;|&nbsp; "
+                f"**Interval:** {bt['interval']}  \n"
+                f"**Your strategy:** {base} ({params_text})  \n"
+                f"**Capital:** ${bt['capital']:,.2f} &nbsp;|&nbsp; "
+                f"**Risk per trade:** {bt['risk_pct']}% &nbsp;|&nbsp; "
+                f"**Stop loss:** {bt['atr_mult']} × ATR({bt['atr_len']})")
     st.caption("To change these settings, go back to the Backtest page and run again.")
 
 # 2. Choose what to compare with
@@ -138,17 +136,16 @@ st.caption(f"Buy & Hold return over the same period: {benchmark:.2f}%")
 tab1, tab2, tab3 = st.tabs(["Comparison Table", "Equity Curves", "Risk vs. Return"])
 
 with tab1:
-    st.dataframe(
-        table, width="stretch", hide_index=True,
-        column_config={
-            "Final Equity ($)": st.column_config.NumberColumn(format="$%.2f"),
-            "Total Return (%)": st.column_config.NumberColumn(format="%.2f%%"),
-            "vs. Buy & Hold (%)": st.column_config.NumberColumn(format="%+.2f%%"),
-            "Sharpe Ratio": st.column_config.NumberColumn(format="%.2f"),
-            "Max Drawdown (%)": st.column_config.NumberColumn(format="%.2f%%"),
-            "Win Rate (%)": st.column_config.NumberColumn(format="%.2f%%"),
-            "Actual R:R": st.column_config.NumberColumn(format="1 : %.2f"),
-        })
+    st.dataframe(table, width="stretch", hide_index=True,
+                 column_config={
+                     "Final Equity ($)": st.column_config.NumberColumn(format="$%.2f"),
+                     "Total Return (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                     "vs. Buy & Hold (%)": st.column_config.NumberColumn(format="%+.2f%%"),
+                     "Sharpe Ratio": st.column_config.NumberColumn(format="%.2f"),
+                     "Max Drawdown (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                     "Win Rate (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                     "Actual R:R": st.column_config.NumberColumn(format="1 : %.2f"),
+                 })
     st.download_button("⬇️ Download comparison (CSV)",
                        table.to_csv(index=False).encode("utf-8"),
                        file_name=f"{bt['tick']}_strategy_comparison.csv",
@@ -158,11 +155,10 @@ with tab2:
     fig = go.Figure()
     for label, eq in curves.items():
         is_base = label == base_label
-        fig.add_trace(go.Scatter(
-            x=eq.index, y=eq["Strategy"], name=label, mode="lines",
-            line=dict(width=3 if is_base else 1.3,
-                      color=base_color if is_base else None),
-            opacity=1 if is_base else 0.75))
+        fig.add_trace(go.Scatter(x=eq.index, y=eq["Strategy"], name=label, mode="lines",
+                                 line=dict(width=3 if is_base else 1.3,
+                                           color=base_color if is_base else None),
+                                 opacity=1 if is_base else 0.75))
     fig.add_trace(go.Scatter(x=curves[base_label].index,
                              y=curves[base_label]["Buy & Hold"],
                              name="Buy & Hold", mode="lines",
@@ -177,25 +173,27 @@ with tab3:
     fig = go.Figure()
     for row in table.to_dict("records"):
         is_base = row["Strategy"] == base_label
-        fig.add_trace(go.Scatter(
-            x=[row["Max Drawdown (%)"]], y=[row["Total Return (%)"]],
-            mode="markers+text", name=row["Strategy"],
-            text=[row["Strategy"].replace(" (yours)", " ★")], textposition="top center",
-            marker=dict(size=16 if is_base else 11,
-                        color=base_color if is_base else "#90A4AE",
-                        line=dict(width=1, color="white")),
-            hovertemplate=(f"<b>{row['Strategy']}</b><br>Return: %{{y:.2f}}%<br>"
-                           f"Max drawdown: %{{x:.2f}}%<br>"
-                           f"Sharpe: {row['Sharpe Ratio']:.2f}<extra></extra>")))
+        fig.add_trace(go.Scatter(x=[row["Max Drawdown (%)"]], y=[row["Total Return (%)"]],
+                                 mode="markers+text", name=row["Strategy"],
+                                 text=[row["Strategy"].replace(" (yours)", " ★")],
+                                 textposition="top center",
+                                 marker=dict(size=16 if is_base else 11,
+                                             color=base_color if is_base else "#90A4AE",
+                                             line=dict(width=1, color="white")),
+                                 hovertemplate=(f"<b>{row['Strategy']}</b><br>"
+                                                f"Return: %{{y:.2f}}%<br>"
+                                                f"Max drawdown: %{{x:.2f}}%<br>"
+                                                f"Sharpe: {row['Sharpe Ratio']:.2f}"
+                                                "<extra></extra>")))
     buy_hold = curves[base_label]["Buy & Hold"]
     buy_hold_drawdown = ((buy_hold / buy_hold.cummax() - 1) * 100).min()
-    fig.add_trace(go.Scatter(
-        x=[buy_hold_drawdown], y=[benchmark], mode="markers+text", name="Buy & Hold",
-        text=["Buy & Hold"], textposition="top center",
-        marker=dict(size=14, symbol="diamond", color=benchmark_color,
-                    line=dict(width=1, color="white")),
-        hovertemplate=("<b>Buy & Hold</b><br>Return: %{y:.2f}%<br>"
-                       "Max drawdown: %{x:.2f}%<extra></extra>")))
+    fig.add_trace(go.Scatter(x=[buy_hold_drawdown], y=[benchmark],
+                             mode="markers+text", name="Buy & Hold",
+                             text=["Buy & Hold"], textposition="top center",
+                             marker=dict(size=14, symbol="diamond", color=benchmark_color,
+                                         line=dict(width=1, color="white")),
+                             hovertemplate=("<b>Buy & Hold</b><br>Return: %{y:.2f}%<br>"
+                                            "Max drawdown: %{x:.2f}%<extra></extra>")))
     fig.update_layout(height=550, showlegend=False,
                       xaxis_title="Max Drawdown (%)", yaxis_title="Total Return (%)",
                       margin=dict(l=60, r=20, t=40, b=20))

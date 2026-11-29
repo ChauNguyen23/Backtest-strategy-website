@@ -50,10 +50,10 @@ with st.sidebar:
                          index=None,
                          placeholder="Select a strategy")
 
-    # Input boxes for the chosen strategy
+    # Input boxes for the chosen strategy appear right under the selectbox
     params = {}
     if strat:
-        params_ui, signal_fn = strategy_registry[strat]
+        params_ui, signal_function = strategy_registry[strat]
         params = params_ui()
 
     st.divider()
@@ -72,7 +72,7 @@ with st.sidebar:
                               max_value=100, value=14)
 
 
-# Input checks (before downloading)
+# Input checks (before downloading anything)
 errors = []
 if not tick:
     errors.append("Please select or enter a stock.")
@@ -107,9 +107,9 @@ def load_data(t, s, e, i):
     df = yf.Ticker(t).history(start=s, end=e, interval=i, auto_adjust=True)
     if df.empty:
         return df
-    df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
-    df.index = pd.to_datetime(df.index).tz_localize(None).as_unit("ns")
-    return df.dropna(subset=["Open", "High", "Low", "Close"])
+    df_clean = df[["Open", "High", "Low", "Close", "Volume"]].copy()
+    df_clean.index = df_clean.index.tz_localize(None).as_unit("ns")
+    return df_clean.dropna(subset=["Open", "High", "Low", "Close"],inplace = True)
 
 
 # yfinance does not include the end date: add one day
@@ -123,9 +123,9 @@ st.caption(f"✅ Downloaded {len(data):,} bars of {tick} "
            f"({data.index[0]:%Y-%m-%d} → {data.index[-1]:%Y-%m-%d}).")
 
 
-# Run the strategy: result has the indicator columns + "position" (1/0)
+# Run the strategy: result has the indicator columns + position (1/0)
 try:
-    result = signal_fn(data, **params)
+    result = signal_function(data, **params)
 except Exception as err:
     st.error(f"Could not calculate {strat}: {err} "
              "If there is not enough data, choose a longer date range.", icon="🚨")
@@ -167,7 +167,7 @@ if m["n_trades"] == 0:
 
 
 # Charts
-# Indicator columns 
+# Indicator columns drawn on top of the price vs. in a panel below it
 overlay_columns = ["SMA_fast", "SMA_slow", "SMA_trend", "BB_lower", "BB_mid", "BB_upper",
                    "DC_lower", "DC_upper", "KC_lower", "KC_mid", "KC_upper",
                    "SUPERTREND", "ATR_upper", "ATR_lower"]
@@ -195,16 +195,18 @@ with tab1:
                                  line=dict(width=1.2)), row=1, col=1)
 
     if not trades.empty:
-        fig.add_trace(go.Scatter(
-            x=trades["Entry date"], y=trades["Entry price"], mode="markers", name="Buy",
-            marker=dict(symbol="triangle-up", size=11, color="#00B386",
-                        line=dict(width=1, color="white"))), row=1, col=1)
-        fig.add_trace(go.Scatter(
-            x=trades["Exit date"], y=trades["Exit price"], mode="markers", name="Sell",
-            marker=dict(symbol="triangle-down", size=11, color=drawdown_color,
-                        line=dict(width=1, color="white")),
-            customdata=trades["Exit reason"],
-            hovertemplate="Sell: %{y:.2f}<br>%{customdata}<extra></extra>"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=trades["Entry date"], y=trades["Entry price"],
+                                 mode="markers", name="Buy",
+                                 marker=dict(symbol="triangle-up", size=11, color="#00B386",
+                                             line=dict(width=1, color="white"))),
+                      row=1, col=1)
+        fig.add_trace(go.Scatter(x=trades["Exit date"], y=trades["Exit price"],
+                                 mode="markers", name="Sell",
+                                 marker=dict(symbol="triangle-down", size=11, color=drawdown_color,
+                                             line=dict(width=1, color="white")),
+                                 customdata=trades["Exit reason"],
+                                 hovertemplate="Sell: %{y:.2f}<br>%{customdata}<extra></extra>"),
+                      row=1, col=1)
 
     for col in oscillators:
         if col == "MACD_hist":
@@ -241,18 +243,16 @@ with tab3:
         st.info("No trades to show.")
     else:
         st.caption(f"{m['n_trades']} trades")
-        st.dataframe(
-            trades,
-            width="stretch", hide_index=True,
-            column_config={
-                "Entry date": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
-                "Exit date": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
-                "Entry price": st.column_config.NumberColumn(format="%.2f"),
-                "Exit price": st.column_config.NumberColumn(format="%.2f"),
-                "Shares": st.column_config.NumberColumn(format="%.4f"),
-                "PnL ($)": st.column_config.NumberColumn(format="$%.2f"),
-                "Return (%)": st.column_config.NumberColumn(format="%.2f%%"),
-            })
+        st.dataframe(trades, width="stretch", hide_index=True,
+                     column_config={
+                         "Entry date": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
+                         "Exit date": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
+                         "Entry price": st.column_config.NumberColumn(format="%.2f"),
+                         "Exit price": st.column_config.NumberColumn(format="%.2f"),
+                         "Shares": st.column_config.NumberColumn(format="%.4f"),
+                         "PnL ($)": st.column_config.NumberColumn(format="$%.2f"),
+                         "Return (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                     })
 
 with tab4:
     # Prices + strategy indicators + signal, joined with the equity curve
@@ -265,9 +265,7 @@ with tab4:
                "one row per bar")
     st.dataframe(bt_data.round(4), width="stretch", height=450)
 
-    st.download_button(
-        "⬇️ Download backtest data (CSV)",
-        bt_data.to_csv().encode("utf-8"),
-        file_name=f"{tick}_{strat.replace(' ', '_')}_backtest.csv",
-        mime="text/csv",
-    )
+    st.download_button("⬇️ Download backtest data (CSV)",
+                       bt_data.to_csv().encode("utf-8"),
+                       file_name=f"{tick}_{strat.replace(' ', '_')}_backtest.csv",
+                       mime="text/csv")
