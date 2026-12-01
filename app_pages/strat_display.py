@@ -16,8 +16,8 @@ from backtest import compute_metrics, run_backtest
 from strategies import strategy_registry
 
 st.title("Web-Based Trading Strategy Backtester")
-st.caption("Position sizing by % account risk | ATR-based stop loss | "
-           "Entry & exit visualization")
+# st.caption("Position sizing by % account risk | ATR-based stop loss | "
+#            "Entry & exit visualization")
 
 tickers = ["SPY", "QQQ", "BTC-USD", "AAPL", "NVDA"]
 
