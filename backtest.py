@@ -9,8 +9,8 @@ distance from entry to the stop loss (X x ATR). Capped at available cash
 (no leverage).
 - Stop loss: if a bar's Low touches the stop, exit at the stop price
 (or at the Open if the bar gaps below the stop).
-- After a stop-out, wait for the signal to turn off and on again before
-re-entering (otherwise "always-on" signals would re-enter immediately).
+- After a stop-out, re-enter only when the signal turns off and on again,
+or when the price closes above the trade's highest close (trend resumed).
 """
 
 import numpy as np
@@ -33,6 +33,7 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     entry_px = stop = 0.0
     entry_date = None
     stopped_out = False
+    peak_close = 0.0  # highest close of the current or last stopped trade
     equity = np.empty(len(df))
     equity[0] = cash
     trades = []
@@ -51,7 +52,7 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     for i in range(1, len(df)):
         want_long = sig[i - 1] == 1  # yesterday's signal, today's open
 
-        if not want_long:
+        if not want_long or c[i - 1] > peak_close:
             stopped_out = False
 
         # 1) act on the signal at the open
@@ -66,11 +67,16 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
                 shares, entry_px, entry_date = size, o[i], dates[i]
                 cash -= shares * entry_px
                 stop = entry_px - stop_dist
+                peak_close = entry_px
 
         # 2) stop loss during the bar
         if shares > 0 and l[i] <= stop:
             close_trade(i, min(o[i], stop), "Stop loss")
             stopped_out = True
+
+        # 3) remember the trade's highest close for the re-entry rule
+        if shares > 0:
+            peak_close = max(peak_close, c[i])
 
         equity[i] = cash + shares * c[i]
 
