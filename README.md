@@ -20,23 +20,23 @@ Anaconda is a free program that installs Python and manages project environments
 2. Open the downloaded file and click **Next** through each screen, keeping the default options ("Just Me" is fine).
 3. Click **Finish** when it is done.
 
-### Step 2: Download the project
+### Step 2: Extract the project ZIP file
 
-1. Go to https://github.com/chaunguyen23/backtest-strategy-website
-2. Click the green **Code** button, then **Download ZIP**.
-3. Open your **Downloads** folder, right-click the ZIP file → **Extract All** → **Extract**.
-4. You now have a folder called `backtest-strategy-website-main`. Move it to your **Desktop** so it's easy to find.
+1. Find the project ZIP file you downloaded (usually in your **Downloads** folder).
+2. Right-click the ZIP file → **Extract All** → **Extract**.
+3. A new folder with the same name as the ZIP file appears. Open it and check that you can see `stream_app.py` and `requirements.txt` inside. If you only see one folder, open that folder: the project files are inside it.
+4. Move the project folder to your **Desktop** so it's easy to find.
 
 ### Step 3: Open Anaconda Prompt in the project folder
 
 Anaconda Prompt is a window where you type commands.
 
 1. Click the **Start** menu, type `Anaconda Prompt`, and open it.
-2. In File Explorer, open the `backtest-strategy-website-main` folder, click the address bar at the top, and copy the folder path (**Ctrl + C**).
-3. In Anaconda Prompt, type `cd ` (with a space after it), paste the path (**Ctrl + V**, or right-click), wrap it in quotes, and press **Enter**. For example:
+2. In File Explorer, open the project folder (the one that contains `stream_app.py`), click the address bar at the top, and copy the folder path (**Ctrl + C**).
+3. In Anaconda Prompt, type `cd ` (with a space after it), paste the path (**Ctrl + V**, or right-click), wrap it in quotes, and press **Enter**. For example, if the folder is called `Final project` and sits on your Desktop:
 
 ```
-cd "C:\Users\YourName\Desktop\backtest-strategy-website-main"
+cd "C:\Users\YourName\Desktop\Final project"
 ```
 
 To check you're in the right place, type `dir` and press **Enter**. You should see `stream_app.py` and `requirements.txt` in the list.
