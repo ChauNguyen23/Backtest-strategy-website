@@ -12,7 +12,7 @@ import streamlit as st
 from backtest import compute_metrics, run_backtest
 from strategies import default_params, strategy_registry
 
-# Path of the backtest page as registered in st.navigation (change if yours differs)
+# Path of the backtest page as registered in st.navigation 
 backtest_page_path = "app_pages/strat_display.py"
 
 base_color = "#1ABC9C"
@@ -69,6 +69,7 @@ if not chosen:
 
 
 # 3. Run every strategy on the same data and settings
+# Run one strategy on the saved data with the shared risk settings and return its metrics, equity curve and trades
 def run_one(name, params):
     signal_fn = strategy_registry[name][1]
     result = signal_fn(data, **params)

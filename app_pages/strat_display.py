@@ -16,9 +16,8 @@ from backtest import compute_metrics, run_backtest
 from strategies import strategy_registry
 
 st.title("Web-Based Trading Strategy Backtester")
-# st.caption("Position sizing by % account risk | ATR-based stop loss | "
-#            "Entry & exit visualization")
 
+# Default tickers
 tickers = ["SPY", "QQQ", "BTC-USD", "AAPL", "NVDA"]
 
 # Max days back from today that Yahoo keeps for each interval (None = full history)
@@ -102,6 +101,7 @@ tick = tick.strip().upper()
 
 
 # Download data
+# Download adjusted prices from Yahoo Finance and clean them: keep OHLCV, remove the timezone, drop rows with missing prices (cached 5 hours)
 @st.cache_data(ttl="5h")
 def load_data(t, s, e, i):
     df = yf.Ticker(t).history(start=s, end=e, interval=i, auto_adjust=True)

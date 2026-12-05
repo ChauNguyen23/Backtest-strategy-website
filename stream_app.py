@@ -1,5 +1,6 @@
 import streamlit as st
 
+# Load all the pages on the website
 page = st.navigation(
     [
         st.Page("app_pages/introduction.py", title = "Introduction", icon = "👋"),

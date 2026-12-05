@@ -18,6 +18,18 @@ import pandas as pd
 import pandas_ta as ta
 
 
+# Sell the whole position at the given price, record the finished trade in the trade log and return the new cash balance
+def close_trade(trades, cash, shares, entry_date, entry_px, exit_date, px, reason):
+    trades.append({
+        "Entry date": entry_date, "Entry price": entry_px,
+        "Exit date": exit_date, "Exit price": px,
+        "Shares": shares, "PnL ($)": shares * (px - entry_px),
+        "Return (%)": (px / entry_px - 1) * 100, "Exit reason": reason,
+    })
+    return cash + shares * px
+
+
+# Simulate the trades bar by bar from the strategy's position column (next-open fills, risk-based sizing, ATR stop loss, re-entry rule) and return the equity curve and the trade log
 def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     """Returns (equity DataFrame, trades DataFrame)."""
     df = df.copy()
@@ -38,17 +50,6 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     equity[0] = cash
     trades = []
 
-    def close_trade(i, px, reason):
-        nonlocal cash, shares
-        cash += shares * px
-        trades.append({
-            "Entry date": entry_date, "Entry price": entry_px,
-            "Exit date": dates[i], "Exit price": px,
-            "Shares": shares, "PnL ($)": shares * (px - entry_px),
-            "Return (%)": (px / entry_px - 1) * 100, "Exit reason": reason,
-        })
-        shares = 0.0
-
     for i in range(1, len(df)):
         want_long = sig[i - 1] == 1  # yesterday's signal, today's open
 
@@ -57,7 +58,8 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
 
         # 1) act on the signal at the open
         if shares > 0 and not want_long:
-            close_trade(i, o[i], "Signal")
+            cash = close_trade(trades, cash, shares, entry_date, entry_px, dates[i], o[i], "Signal")
+            shares = 0.0
         elif shares == 0 and want_long and not stopped_out and atr_v[i - 1] > 0:
             stop_dist = atr_mult * atr_v[i - 1]
             equity_now = cash
@@ -71,7 +73,8 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
 
         # 2) stop loss during the bar
         if shares > 0 and l[i] <= stop:
-            close_trade(i, min(o[i], stop), "Stop loss")
+            cash = close_trade(trades, cash, shares, entry_date, entry_px, dates[i], min(o[i], stop), "Stop loss")
+            shares = 0.0
             stopped_out = True
 
         # 3) remember the trade's highest close for the re-entry rule
@@ -82,7 +85,8 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
 
     # close any open trade at the last price so it counts in the stats
     if shares > 0:
-        close_trade(len(df) - 1, c[-1], "End of data")
+        cash = close_trade(trades, cash, shares, entry_date, entry_px, dates[-1], c[-1], "End of data")
+        shares = 0.0
         equity[-1] = cash
 
     eq = pd.DataFrame(index=dates)
@@ -92,6 +96,7 @@ def run_backtest(df, capital, risk_pct, atr_mult, atr_len=14):
     return eq, pd.DataFrame(trades)
 
 
+# Turn the equity curve and trade log into the six summary metrics shown on the metric cards
 def compute_metrics(eq, trades, capital):
     final = eq["Strategy"].iloc[-1]
 

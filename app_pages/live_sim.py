@@ -60,8 +60,10 @@ settings = {"tick": (tick or "").strip().upper(), "interval": data_interval, "mo
             "capital": capital, "risk_pct": risk_pct, "atr_mult": atr_mult, "atr_len": atr_len}
 
 
-# Download the latest bars (short cache so each refresh can see new data)
+
+# Download the most recent intraday bars for the ticker and clean them (cached 20 seconds so each refresh can see new bars)
 @st.cache_data(ttl=20)
+# Download the latest bars (short cache so each refresh can see new data)
 def load_recent(t, i):
     df = yf.Ticker(t).history(period=history_by_interval[i], interval=i, auto_adjust=True)
     if df.empty:
@@ -105,6 +107,7 @@ s = sim["settings"]
 
 
 # Everything below refreshes automatically while the simulation is running
+# Redraw the live dashboard, chart and trade log; reruns automatically on a timer while the simulation is running
 @st.fragment(run_every=s["refresh"] if sim["running"] else None)
 def live_panel():
     if s["mode"] == "Replay":

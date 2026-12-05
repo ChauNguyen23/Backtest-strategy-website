@@ -21,6 +21,7 @@ import pandas_ta as ta
 
 # Helpers
 
+# Find a pandas-ta output column by the start of its name, since column names differ between pandas-ta versions
 def get_column(result, prefix):
     """Pick a column from a pandas-ta result by its name prefix.
     pandas-ta versions name columns slightly differently
@@ -33,12 +34,14 @@ def get_column(result, prefix):
     raise KeyError(f"Column starting with '{prefix}' not found in {list(result.columns)}")
 
 
+# Stop with a clear error when pandas-ta returns nothing (usually not enough bars for the indicator)
 def check_result(series, name):
     if series is None:
         raise ValueError(f"Not enough data to compute {name}.")
     return series
 
 
+# Turn one-day buy and sell events into a 1/0 position that stays on from an entry until the next exit
 def hold_position(entry_signal, exit_signal):
     """Turn entry/exit events into a 1/0 position that is held between them.
     If entry and exit happen on the same bar, exit wins (stay conservative)."""
@@ -48,15 +51,18 @@ def hold_position(entry_signal, exit_signal):
     return pos.ffill().fillna(0).astype(int)
 
 
+# True only on the bar where line a crosses above line b
 def cross_above(a, b):
     return (a > b) & (a.shift(1) <= b.shift(1))
 
 
+# True only on the bar where line a crosses below line b
 def cross_below(a, b):
     return (a < b) & (a.shift(1) >= b.shift(1))
 
 
 # 1. SMA Crossover – Trend-following
+# Draw the SMA Crossover inputs (fast and slow SMA) in the sidebar and return them
 def params_sma_cross():
     l, r = st.columns(2)
     fast = l.number_input("Fast SMA", 2, 300, 50, key="sma_fast")
@@ -64,6 +70,7 @@ def params_sma_cross():
     return {"fast": fast, "slow": slow}
 
 
+# SMA Crossover: hold while the fast SMA is above the slow SMA, stay in cash otherwise
 def signal_sma_cross(df, fast, slow):
     df = df.copy()
     df["SMA_fast"] = check_result(ta.sma(df["Close"], length=fast), "SMA fast")
@@ -73,6 +80,7 @@ def signal_sma_cross(df, fast, slow):
 
 
 # 2. Bollinger Reversal – Mean reversion
+# Draw the Bollinger Reversal inputs (period and standard deviations) and return them
 def params_bollinger():
     l, r = st.columns(2)
     length = l.number_input("Period", 5, 200, 20, key="bb_len")
@@ -80,6 +88,7 @@ def params_bollinger():
     return {"length": length, "std": std}
 
 
+# Bollinger Reversal: buy when the close falls below the lower band, sell when it gets back to the middle band
 def signal_bollinger(df, length, std):
     df = df.copy()
     # newer pandas-ta uses lower_std/upper_std, older versions use std
@@ -97,6 +106,7 @@ def signal_bollinger(df, length, std):
 
 
 # 3. ATR Breakout – Volatility
+# Draw the ATR Breakout inputs (ATR period and multiplier k) and return them
 def params_atr_breakout():
     l, r = st.columns(2)
     length = l.number_input("ATR period", 2, 100, 14, key="atr_len")
@@ -104,6 +114,7 @@ def params_atr_breakout():
     return {"length": length, "k": k}
 
 
+# ATR Breakout: buy when the close jumps more than k x ATR above the previous close, sell on an equal drop
 def signal_atr_breakout(df, length, k):
     df = df.copy()
     df["ATR"] = check_result(ta.atr(df["High"], df["Low"], df["Close"], length=length), "ATR")
@@ -117,6 +128,7 @@ def signal_atr_breakout(df, length, k):
 
 
 # 4. MACD Crossover – Momentum
+# Draw the MACD inputs (fast, slow and signal periods) and return them
 def params_macd():
     c1, c2, c3 = st.columns(3)
     fast = c1.number_input("Fast", 2, 100, 12, key="macd_fast")
@@ -125,6 +137,7 @@ def params_macd():
     return {"fast": fast, "slow": slow, "signal": signal}
 
 
+# MACD Crossover: hold while the MACD line is above its signal line
 def signal_macd(df, fast, slow, signal):
     df = df.copy()
     m = ta.macd(df["Close"], fast=fast, slow=slow, signal=signal)
@@ -136,6 +149,7 @@ def signal_macd(df, fast, slow, signal):
 
 
 # 5. RSI Reversal – Mean reversion
+# Draw the RSI Reversal inputs (RSI period, oversold and overbought levels) and return them
 def params_rsi():
     length = st.number_input("RSI period", 2, 100, 14, key="rsi_len")
     l, r = st.columns(2)
@@ -144,6 +158,7 @@ def params_rsi():
     return {"length": length, "low": low, "high": high}
 
 
+# RSI Reversal: buy when RSI drops below the oversold level, sell when it rises above the overbought level
 def signal_rsi(df, length, low, high):
     df = df.copy()
     df["RSI"] = check_result(ta.rsi(df["Close"], length=length), "RSI")
@@ -152,11 +167,13 @@ def signal_rsi(df, length, low, high):
 
 
 # 6. Donchian Breakout – Trend-following
+# Draw the Donchian Breakout input (channel period) and return it
 def params_donchian():
     length = st.number_input("Donchian channel period", 5, 200, 20, key="dc_len")
     return {"length": length}
 
 
+# Donchian Breakout: buy when the close beats yesterday's channel high, sell when it falls below yesterday's channel low
 def signal_donchian(df, length):
     df = df.copy()
     dc = ta.donchian(df["High"], df["Low"], lower_length=length, upper_length=length)
@@ -170,11 +187,13 @@ def signal_donchian(df, length):
 
 
 # 7. ROC Momentum – Momentum
+# Draw the ROC Momentum input (lookback period) and return it
 def params_roc():
     length = st.selectbox("ROC period (days)", [60, 120], key="roc_len")
     return {"length": length}
 
 
+# ROC Momentum: hold while the price is higher than it was N bars ago
 def signal_roc(df, length):
     df = df.copy()
     df["ROC"] = check_result(ta.roc(df["Close"], length=length), "ROC")
@@ -183,6 +202,7 @@ def signal_roc(df, length):
 
 
 # 8. Z-Score Reversion – Mean reversion
+# Draw the Z-Score Reversion inputs (period and threshold) and return them
 def params_zscore():
     l, r = st.columns(2)
     length = l.number_input("Period", 5, 200, 20, key="z_len")
@@ -190,6 +210,7 @@ def params_zscore():
     return {"length": length, "threshold": threshold_value}
 
 
+# Z-Score Reversion: buy when the z-score falls below -threshold, sell when it returns to 0
 def signal_zscore(df, length, threshold):
     df = df.copy()
     df["ZSCORE"] = check_result(ta.zscore(df["Close"], length=length), "Z-score")
@@ -200,6 +221,7 @@ def signal_zscore(df, length, threshold):
 
 
 # 9. Keltner Breakout – Volatility
+# Draw the Keltner Breakout inputs (period and ATR multiplier) and return them
 def params_keltner():
     l, r = st.columns(2)
     length = l.number_input("Period", 5, 200, 20, key="kc_len")
@@ -207,6 +229,7 @@ def params_keltner():
     return {"length": length, "scalar": scalar}
 
 
+# Keltner Breakout: buy when the close breaks above yesterday's upper band, sell when it falls below the middle line
 def signal_keltner(df, length, scalar):
     df = df.copy()
     kc = ta.kc(df["High"], df["Low"], df["Close"], length=length, scalar=scalar)
@@ -220,6 +243,7 @@ def signal_keltner(df, length, scalar):
 
 
 # 10. Supertrend – Trend-following (ATR-based)
+# Draw the Supertrend inputs (ATR period and multiplier) and return them
 def params_supertrend():
     l, r = st.columns(2)
     length = l.number_input("ATR period", 2, 100, 10, key="st_len")
@@ -227,6 +251,7 @@ def params_supertrend():
     return {"length": length, "multiplier": multiplier_value}
 
 
+# Supertrend: hold while the Supertrend direction is up
 def signal_supertrend(df, length, multiplier):
     df = df.copy()
     s = ta.supertrend(df["High"], df["Low"], df["Close"],
@@ -238,6 +263,7 @@ def signal_supertrend(df, length, multiplier):
 
 
 # 11. Stochastic – Mean reversion
+# Draw the Stochastic inputs (%K, %D, oversold and overbought levels) and return them
 def params_stochastic():
     l, r = st.columns(2)
     k = l.number_input("%K", 2, 100, 14, key="sto_k")
@@ -248,6 +274,7 @@ def params_stochastic():
     return {"k": k, "d": d, "low": low, "high": high}
 
 
+# Stochastic: buy when %K crosses above %D below the oversold level, sell when it crosses below %D above the overbought level
 def signal_stochastic(df, k, d, low, high):
     df = df.copy()
     so = ta.stoch(df["High"], df["Low"], df["Close"], k=k, d=d)
@@ -260,6 +287,7 @@ def signal_stochastic(df, k, d, low, high):
 
 
 # 12. SMA200 + RSI pullback – Hybrid
+# Draw the SMA200 + RSI inputs (trend SMA, RSI period, buy and sell levels) and return them
 def params_sma_rsi():
     l, r = st.columns(2)
     sma_len = l.number_input("Trend SMA", 20, 400, 200, key="sr_sma")
@@ -270,6 +298,7 @@ def params_sma_rsi():
     return {"sma_len": sma_len, "rsi_len": rsi_len, "buy": buy, "sell": sell}
 
 
+# SMA200 + RSI: buy oversold RSI dips while the price is above the trend SMA, sell when RSI is overbought or the price drops below the SMA
 def signal_sma_rsi(df, sma_len, rsi_len, buy, sell):
     df = df.copy()
     df["SMA_trend"] = check_result(ta.sma(df["Close"], length=sma_len), "SMA")
